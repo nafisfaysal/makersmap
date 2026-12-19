@@ -1,7 +1,8 @@
 import { readEnv } from "@/db";
+import { selectReader, requestReader } from "./x-reader";
 
 // Two providers behind one interface:
-//  - twitterapi.io (preferred when TWITTERAPI_IO_KEY is set): pay-per-request, 20 posts a page,
+//  - Compatible X reads (Blipbird or legacy TwitterAPI.io): metered, 20 posts a page,
 //    cursor pagination, `since_time:` for incremental sweeps.
 //  - X API v2 (X_BEARER_TOKEN): 100 posts a page, `since_id` for incremental sweeps.
 // Both are normalised to the same XTweet / XUser shapes the importer consumes.
@@ -52,7 +53,8 @@ export class XApiError extends Error {
 export type Provider = "twitterapi" | "x" | "none";
 
 export function provider(): Provider {
-  if (readEnv("TWITTERAPI_IO_KEY")) return "twitterapi";
+  // Keep the existing cursor and sweep behavior for both compatible hosts.
+  if (selectReader(readEnv)) return "twitterapi";
   if (readEnv("X_BEARER_TOKEN")) return "x";
   return "none";
 }
@@ -69,7 +71,6 @@ export function postUrl(username: string, postId: string): string {
 
 /* ----------------------------- twitterapi.io ----------------------------- */
 
-const TAPI = "https://api.twitterapi.io";
 
 type TapiUser = {
   id: string; userName: string; name: string; profilePicture?: string; description?: string; location?: string;
@@ -82,17 +83,15 @@ type TapiTweet = {
 };
 
 async function tapi<T>(path: string, params: Record<string, string>): Promise<T> {
-  const key = readEnv("TWITTERAPI_IO_KEY");
-  if (!key) throw new XApiError("TWITTERAPI_IO_KEY is not set.", 0);
-  const url = new URL(`${TAPI}${path}`);
-  for (const [k, v] of Object.entries(params)) if (v !== "") url.searchParams.set(k, v);
-  const response = await fetch(url, { headers: { "X-API-Key": key.trim() }, signal: AbortSignal.timeout(45_000) });
+  const reader = selectReader(readEnv);
+  if (!reader) throw new XApiError("No X reader key configured.", 0);
+  const response = await requestReader(reader, path, params);
   const body = await response.json().catch(() => ({})) as T & { status?: string; message?: string; msg?: string; error?: string };
   if (!response.ok) {
-    const message = body.message || body.msg || body.error || `twitterapi.io returned ${response.status}`;
+    const message = body.message || body.msg || body.error || `X reader returned ${response.status}`;
     throw new XApiError(message, response.status, response.status === 429 ? Date.now() + 60_000 : undefined);
   }
-  if (body.status === "error") throw new XApiError(body.message || body.msg || "twitterapi.io error", 400);
+  if (body.status === "error" || body.error) throw new XApiError(body.message || body.msg || "X reader error", 400);
   return body;
 }
 
@@ -132,6 +131,7 @@ async function tapiSearch(query: string, options: SearchOptions): Promise<Search
     queryType: "Latest",
     cursor: options.nextToken || "",
   });
+  if (!Array.isArray(body.tweets)) throw new XApiError("Missing search results", 502);
   const users = new Map<string, XUser>();
   const tweets: XTweet[] = [];
   let newestTime = 0;
@@ -149,7 +149,7 @@ async function tapiSearch(query: string, options: SearchOptions): Promise<Search
   return {
     tweets,
     users,
-    nextToken: body.has_next_page && body.next_cursor ? body.next_cursor : undefined,
+    nextToken: body.has_next_page && body.next_cursor && body.next_cursor !== options.nextToken ? body.next_cursor : undefined,
     newestId,
     newestTime: newestTime || undefined,
     rateLimit: {},
@@ -161,7 +161,8 @@ async function tapiTweetsStillExist(ids: string[]): Promise<Set<string>> {
   for (let i = 0; i < ids.length; i += 50) {
     const chunk = ids.slice(i, i + 50);
     const body = await tapi<{ tweets?: { id: string }[] }>("/twitter/tweets", { tweet_ids: chunk.join(",") });
-    for (const t of body.tweets ?? []) alive.add(t.id);
+    if (!Array.isArray(body.tweets)) throw new XApiError("Missing post lookup results", 502);
+    for (const t of body.tweets) alive.add(t.id);
   }
   return alive;
 }
@@ -242,7 +243,7 @@ export async function searchRecent(query: string, options: SearchOptions = {}): 
   const which = provider();
   if (which === "twitterapi") return tapiSearch(query, options);
   if (which === "x") return xSearch(query, options);
-  throw new XApiError("No X data provider configured. Set TWITTERAPI_IO_KEY or X_BEARER_TOKEN.", 0);
+  throw new XApiError("No X data provider configured. Set BLIPBIRD_API_KEY, TWITTERAPI_IO_KEY or X_BEARER_TOKEN.", 0);
 }
 
 /** Which of these post ids still exist. Deleted or protected posts drop out. */

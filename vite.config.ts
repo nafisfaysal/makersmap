@@ -111,6 +111,7 @@ const localBindingConfig = {
     ...(process.env.NODE_ENV === "production" && !process.env.INLINE_SECRETS ? {} : {
       MONGODB_URI: process.env.MONGODB_URI || "",
       X_BEARER_TOKEN: process.env.X_BEARER_TOKEN || "",
+      BLIPBIRD_API_KEY: process.env.BLIPBIRD_API_KEY || "",
       TWITTERAPI_IO_KEY: process.env.TWITTERAPI_IO_KEY || "",
       ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY || "",
       OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY || "",

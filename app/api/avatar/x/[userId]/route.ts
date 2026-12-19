@@ -1,7 +1,7 @@
-import { isMongoConfigured, readEnv, withDb } from "@/db";
+import { isMongoConfigured, withDb } from "@/db";
 import { MAKERS_COLLECTION } from "@/db/makers";
 import type { Maker } from "@/app/profile";
-import { fullSizeAvatar, lookupUser } from "@/lib/x-api";
+import { fullSizeAvatar, lookupUser, provider } from "@/lib/x-api";
 
 // Serves a listed maker's X profile photo from our own origin. Hidden pins get
 // nothing, and when X has rotated the image we refresh the URL once.
@@ -14,7 +14,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ use
 
   let url = record.x.avatarUrl;
   let upstream = url ? await fetch(url).catch(() => null) : null;
-  if ((!upstream || !upstream.ok) && (readEnv("TWITTERAPI_IO_KEY") || readEnv("X_BEARER_TOKEN"))) {
+  if ((!upstream || !upstream.ok) && provider() !== "none") {
     const fresh = await lookupUser({ userId, username: record.x.username }).catch(() => null);
     const refreshed = fullSizeAvatar(fresh?.profile_image_url);
     if (refreshed && refreshed !== url) {

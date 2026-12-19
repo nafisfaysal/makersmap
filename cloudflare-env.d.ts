@@ -3,6 +3,7 @@ declare namespace Cloudflare {
     MONGODB_URI?: string;
     MONGODB_DB?: string;
     X_BEARER_TOKEN?: string;
+    BLIPBIRD_API_KEY?: string;
     TWITTERAPI_IO_KEY?: string;
     ANTHROPIC_API_KEY?: string;
     OPENROUTER_API_KEY?: string;

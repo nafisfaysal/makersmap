@@ -59,7 +59,8 @@ Environment variables (see `.env.example`):
 | Variable | Needed for |
 |---|---|
 | `MONGODB_URI`, `MONGODB_DB` | Everything. A local MongoDB works. |
-| `TWITTERAPI_IO_KEY` | Importing intro posts (twitterapi.io). `X_BEARER_TOKEN` is the X API fallback. |
+| `BLIPBIRD_API_KEY` | Optional metered intro search, post checks and avatar lookups. Set as a Worker secret and start a fresh sweep when switching hosts. |
+| `TWITTERAPI_IO_KEY` | Legacy TwitterAPI.io key. Ignored when the Blipbird key is set. With neither key, the importer uses `X_BEARER_TOKEN`. |
 | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | Reading posts, project summaries, search, intros. Or `ANTHROPIC_API_KEY`. |
 | `ADMIN_SECRET` | The admin console at `/admin` and the daily job. |
 | `SESSION_SECRET` | Signing the login cookie. |
